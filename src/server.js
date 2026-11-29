@@ -25,20 +25,28 @@ function criarApp() {
   app.get('/saude', (_req, res) => res.json({ ok: true, whatsapp: !wa.modoSimulador() }));
 
   // ---------- Webhook do WhatsApp ----------
-  app.get('/webhook', (req, res) => {
+  app.get(['/webhook', '/webhook/:segredo'], (req, res) => {
     if (req.query['hub.mode'] === 'subscribe' && req.query['hub.verify_token'] === config.whatsapp.verifyToken) {
       return res.status(200).send(req.query['hub.challenge']);
     }
     res.sendStatus(403);
   });
 
-  app.post('/webhook', (req, res) => {
+  const receberWebhook = (req, res) => {
+    if (!wa.segredoValido(req.params.segredo)) return res.sendStatus(404);
     if (!wa.assinaturaValida(req.rawBody, req.get('x-hub-signature-256'))) return res.sendStatus(401);
     res.sendStatus(200); // responde já; a Meta reenvia se demorar
+    // Coexistência: a dona escreveu pela app -> regista e põe o bot em pausa nessa conversa
+    for (const e of wa.extrairEcos(req.body)) {
+      wa.registar(e.telefone, 'saida', `👩 ${e.texto}`);
+      bot.pausarParaHumano(e.telefone);
+    }
     for (const m of wa.extrairMensagens(req.body)) {
       tratarMensagem(m).catch((e) => console.error('Erro ao tratar mensagem:', e));
     }
-  });
+  };
+  app.post('/webhook', (req, res, next) => (config.whatsapp.webhookSegredo ? res.sendStatus(404) : receberWebhook(req, res, next)));
+  app.post('/webhook/:segredo', receberWebhook);
 
   // ---------- Autenticação do painel ----------
   const auth = (req, res, next) => {
@@ -162,7 +170,10 @@ if (require.main === module) {
     console.log(`✨ ${config.nomeNegocio} a correr em http://localhost:${config.port}`);
     console.log(wa.modoSimulador()
       ? '⚠️  WhatsApp não configurado: modo simulador (abra /simulador.html)'
-      : '✅ WhatsApp Cloud API configurada');
+      : `✅ WhatsApp configurado (${config.whatsapp.provedor})`);
+    if (!wa.modoSimulador() && !config.whatsapp.appSecret && !config.whatsapp.webhookSegredo) {
+      console.log('⚠️  Webhook sem proteção: defina WEBHOOK_SEGREDO (ou WHATSAPP_APP_SECRET na ligação direta à Meta)');
+    }
     if (config.adminSenha === 'admin') console.log('⚠️  Defina ADMIN_SENHA no .env antes de pôr em produção!');
   });
   lembretes.iniciar();

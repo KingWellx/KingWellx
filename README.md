@@ -40,9 +40,10 @@ Testes automáticos: `npm test`
 
 ## Ligar ao WhatsApp real
 
-Siga o **[guia passo a passo](GUIA-WHATSAPP.md)**: criar a app na Meta, pôr o servidor online,
-ligar o webhook, obter o token permanente, adicionar o número do negócio e aprovar o modelo
-de lembrete.
+Siga o **[guia passo a passo](GUIA-WHATSAPP.md)**. O sistema liga-se ao **mesmo número da app
+WhatsApp Business** (coexistência, através da 360dialog): o bot responde às clientes e, quando a dona
+responde pela app, o bot fica calado nessa conversa. Também suporta ligação direta à Meta com um
+número dedicado.
 
 ## Estrutura
 

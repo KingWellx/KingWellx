@@ -233,4 +233,10 @@ function processar(telefone, texto, { nomePerfil, agora = Date.now() } = {}) {
   return R(menu(telefone, nome));
 }
 
-module.exports = { processar, definirEstado, norm };
+/** A dona respondeu pela app: o bot fica calado nesta conversa durante PAUSA_ATENDENTE_HORAS */
+function pausarParaHumano(telefone, agora = Date.now()) {
+  const conv = lerConversa(telefone);
+  salvar(telefone, 'menu', {}, Math.max(conv.humano_ate, agora + config.pausaHumanoHoras * 60 * ag.MIN));
+}
+
+module.exports = { processar, definirEstado, pausarParaHumano, norm };

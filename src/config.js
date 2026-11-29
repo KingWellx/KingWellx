@@ -27,6 +27,12 @@ module.exports = {
 
   // WhatsApp Cloud API (Meta)
   whatsapp: {
+    // 'meta' = ligação direta à Cloud API; '360dialog' = através do parceiro (necessário para coexistência)
+    provedor: env('WHATSAPP_PROVEDOR', 'meta').toLowerCase(),
+    d360ApiKey: env('D360_API_KEY', ''),
+    d360Url: env('D360_URL', 'https://waba-v2.360dialog.io'),
+    // Segredo no endereço do webhook (/webhook/<segredo>) — obrigatório com 360dialog
+    webhookSegredo: env('WEBHOOK_SEGREDO', ''),
     token: env('WHATSAPP_TOKEN', ''),
     phoneNumberId: env('WHATSAPP_PHONE_NUMBER_ID', ''),
     verifyToken: env('WHATSAPP_VERIFY_TOKEN', 'troque-este-token'),

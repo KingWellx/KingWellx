@@ -1,11 +1,14 @@
-// Envio de mensagens pela WhatsApp Cloud API (Meta).
-// Sem WHATSAPP_TOKEN configurado, entra em "modo simulador": as mensagens
+// Envio de mensagens pela WhatsApp Cloud API, diretamente (Meta) ou através da 360dialog
+// (necessário para usar o mesmo número na app WhatsApp Business — "coexistência").
+// Sem credenciais configuradas, entra em "modo simulador": as mensagens
 // ficam só registadas na base de dados e aparecem em /simulador.html
 const crypto = require('node:crypto');
 const config = require('./config');
 const { get: db } = require('./db');
 
-const modoSimulador = () => !config.whatsapp.token || !config.whatsapp.phoneNumberId;
+const usa360 = () => config.whatsapp.provedor === '360dialog';
+const modoSimulador = () =>
+  usa360() ? !config.whatsapp.d360ApiKey : !config.whatsapp.token || !config.whatsapp.phoneNumberId;
 
 function registar(telefone, direcao, texto) {
   db().prepare('INSERT INTO mensagens (telefone, direcao, texto, criado_em) VALUES (?, ?, ?, ?)')
@@ -13,10 +16,13 @@ function registar(telefone, direcao, texto) {
 }
 
 async function chamarApi(payload) {
-  const { apiVersion, phoneNumberId, token } = config.whatsapp;
-  const res = await fetch(`https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`, {
+  const { apiVersion, phoneNumberId, token, d360ApiKey, d360Url } = config.whatsapp;
+  const [url, auth] = usa360()
+    ? [`${d360Url}/messages`, { 'D360-API-KEY': d360ApiKey }]
+    : [`https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`, { Authorization: `Bearer ${token}` }];
+  const res = await fetch(url, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    headers: { ...auth, 'Content-Type': 'application/json' },
     body: JSON.stringify({ messaging_product: 'whatsapp', ...payload }),
   });
   if (!res.ok) {
@@ -56,6 +62,15 @@ async function enviarTemplate(telefone, nome, parametros, textoFallback) {
   });
 }
 
+/** Valida o segredo no caminho do webhook (/webhook/<segredo>) */
+function segredoValido(recebido) {
+  const esperado = config.whatsapp.webhookSegredo;
+  if (!esperado) return true;
+  const a = Buffer.from(String(recebido || ''));
+  const b = Buffer.from(esperado);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 /** Valida a assinatura X-Hub-Signature-256 enviada pela Meta */
 function assinaturaValida(rawBody, assinatura) {
   if (!config.whatsapp.appSecret) return true; // validação desligada
@@ -86,4 +101,23 @@ function extrairMensagens(body) {
   return out;
 }
 
-module.exports = { enviarTexto, enviarTemplate, assinaturaValida, extrairMensagens, registar, modoSimulador };
+/**
+ * Mensagens que a dona escreveu na app WhatsApp Business (coexistência).
+ * Chegam no campo "smb_message_echoes": value.message_echoes[] com from = negócio, to = cliente.
+ */
+function extrairEcos(body) {
+  const out = [];
+  for (const entry of body?.entry || []) {
+    for (const change of entry.changes || []) {
+      for (const m of change.value?.message_echoes || []) {
+        const texto = m.type === 'text' ? m.text?.body || '' : `[${m.type || 'mensagem'}]`;
+        if (m.to) out.push({ telefone: String(m.to).replace(/\D/g, ''), texto, id: m.id });
+      }
+    }
+  }
+  return out;
+}
+
+module.exports = {
+  enviarTexto, enviarTemplate, assinaturaValida, segredoValido, extrairMensagens, extrairEcos, registar, modoSimulador,
+};
