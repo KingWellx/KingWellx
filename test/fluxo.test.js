@@ -114,7 +114,7 @@ test('cancelamento pelo WhatsApp liberta o horário', () => {
   let r = bot.processar(tel, '3', { agora: AGORA });
   assert.match(r.respostas[0], /Qual deseja cancelar/);
   r = bot.processar(tel, '1', { agora: AGORA });
-  assert.match(r.respostas[0], /cancelado/);
+  assert.match(r.respostas[0], /cancelada/);
   assert.match(r.avisos[0], /Cancelamento/);
   assert.ok(ag.horariosLivres(1, dia, AGORA).includes(inicio));
 });
