@@ -46,7 +46,7 @@ Testes automáticos: `npm test`
 
 ## Pôr a funcionar a sério
 
-Siga o **[guia passo a passo](GUIA-WHATSAPP.md)**: servidor grátis na Oracle Cloud, endereço com
+Siga o **[guia passo a passo](GUIA-WHATSAPP.md)**: servidor na Hetzner (~6 €/mês, ou grátis na Oracle Cloud), endereço com
 HTTPS grátis e ligação do seu WhatsApp Business por QR code.
 
 ## Estrutura
