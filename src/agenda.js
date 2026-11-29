@@ -1,4 +1,5 @@
 // Regras de negócio: serviços, horários livres, marcações
+const crypto = require('node:crypto');
 const { get: db } = require('./db');
 const config = require('./config');
 
@@ -108,7 +109,18 @@ function diasDisponiveis(servicoId, agora = Date.now(), max = 7) {
 }
 
 // ---------- Marcações ----------
-function criarAgendamento({ telefone, nome, servicoId, inicio, origem = 'whatsapp', notas = null, agora = Date.now() }) {
+/** Normaliza um telemóvel para o formato internacional só com dígitos (ex.: 912 345 678 -> 351912345678) */
+function normalizarTelefone(valor) {
+  let s = String(valor || '').trim().replace(/[\s().-]/g, '');
+  if (s.startsWith('+')) s = s.slice(1);
+  else if (s.startsWith('00')) s = s.slice(2);
+  else if (/^[29]\d{8}$/.test(s)) s = '351' + s; // número português sem indicativo
+  if (!/^\d{8,15}$/.test(s)) return null;
+  if (s.startsWith('351') && !/^351[29]\d{8}$/.test(s)) return null;
+  return s;
+}
+
+function criarAgendamento({ telefone, nome, servicoId, inicio, origem = 'whatsapp', notas = null, enviarConfirmacao = false, agora = Date.now() }) {
   const servico = obterServico(servicoId);
   if (!servico) throw new Error('Serviço inválido');
   const fim = inicio + servico.duracao_min * MIN;
@@ -119,8 +131,10 @@ function criarAgendamento({ telefone, nome, servicoId, inicio, origem = 'whatsap
     if (!livre) throw Object.assign(new Error('Horário indisponível'), { code: 'OCUPADO' });
     const cliente = obterOuCriarCliente(telefone, nome);
     const r = d
-      .prepare('INSERT INTO agendamentos (cliente_id, servico_id, inicio, fim, origem, notas, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(cliente.id, servicoId, inicio, fim, origem, notas, Date.now());
+      .prepare(`INSERT INTO agendamentos (cliente_id, servico_id, inicio, fim, origem, notas, token, confirmacao_enviada, criado_em)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(cliente.id, servicoId, inicio, fim, origem, notas, crypto.randomBytes(12).toString('base64url'),
+        enviarConfirmacao ? 0 : 1, Date.now());
     d.exec('COMMIT');
     return obterAgendamento(Number(r.lastInsertRowid));
   } catch (e) {
@@ -134,6 +148,7 @@ const SELECT_AG = `
   FROM agendamentos a JOIN servicos s ON s.id = a.servico_id JOIN clientes c ON c.id = a.cliente_id`;
 
 const obterAgendamento = (id) => db().prepare(`${SELECT_AG} WHERE a.id = ?`).get(id);
+const obterPorToken = (token) => db().prepare(`${SELECT_AG} WHERE a.token = ?`).get(String(token || ''));
 
 function proximosDoCliente(telefone, agora = Date.now()) {
   return db()
@@ -162,5 +177,5 @@ module.exports = {
   listarServicos, obterServico,
   obterCliente, obterOuCriarCliente, definirNomeCliente,
   horariosLivres, diasDisponiveis,
-  criarAgendamento, obterAgendamento, proximosDoCliente, listarAgendamentos, mudarEstado,
+  normalizarTelefone, criarAgendamento, obterAgendamento, obterPorToken, proximosDoCliente, listarAgendamentos, mudarEstado,
 };

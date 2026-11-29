@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Marcar</title>
+  <meta name="description" content="Marque o seu serviço de sobrancelhas e pestanas online.">
+  <link rel="stylesheet" href="/publico.css">
+</head>
+<body>
+<div class="pagina">
+  <header class="topo">
+    <div class="logo" id="logo">·</div>
+    <h1 id="nome">A carregar…</h1>
+    <p id="slogan"></p>
+  </header>
+
+  <div class="progresso" id="progresso" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+
+  <div class="cabecalho-passo" id="cabecalho">
+    <button class="voltar" id="voltar" hidden aria-label="Voltar">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <h2 id="tituloPasso">Escolha o serviço</h2>
+  </div>
+
+  <!-- 1. Serviço -->
+  <section id="p1"><div id="servicos" class="carregar">A carregar serviços…</div></section>
+
+  <!-- 2. Dia -->
+  <section id="p2" hidden>
+    <div class="mes" id="mes"></div>
+    <div class="dias" id="dias" role="listbox" aria-label="Dias"></div>
+    <div id="horasCaixa"></div>
+  </section>
+
+  <!-- 3. Dados -->
+  <section id="p3" hidden>
+    <div class="cartao" id="resumo3" style="margin-bottom:18px"></div>
+    <form id="form" novalidate>
+      <label class="campo"><span>Nome</span>
+        <input name="nome" id="inNome" autocomplete="name" required maxlength="60" placeholder="O seu nome"></label>
+      <label class="campo"><span>Telemóvel (WhatsApp)</span>
+        <input name="telefone" id="inTel" type="tel" inputmode="tel" autocomplete="tel" required placeholder="912 345 678">
+        <small>A confirmação é enviada para este número por WhatsApp.</small></label>
+      <label class="campo"><span>Observações <span style="color:var(--muted);font-weight:400">(opcional)</span></span>
+        <textarea name="notas" rows="2" maxlength="300" placeholder="Ex.: primeira vez, alergias…"></textarea></label>
+      <label class="escondido" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
+    </form>
+    <div id="erro" class="aviso erro" hidden></div>
+  </section>
+
+  <!-- 4. Feito -->
+  <section id="p4" hidden>
+    <div class="sucesso">
+      <div class="check"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+      <h2>Marcação feita!</h2>
+      <p>Vai receber a confirmação no WhatsApp dentro de instantes.</p>
+    </div>
+    <div class="cartao" id="resumo4"></div>
+    <div class="acoes">
+      <button class="botao" id="btnCal">Adicionar ao calendário</button>
+      <a class="botao sec largo" id="lnkVer" href="#">Ver ou cancelar a marcação</a>
+      <button class="botao sec" id="btnNova">Fazer outra marcação</button>
+    </div>
+  </section>
+</div>
+
+<div class="barra" id="barra" hidden>
+  <div class="dentro">
+    <div class="resumo" id="barraResumo"></div>
+    <button class="botao" id="btnSeguir" disabled>Continuar</button>
+  </div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const ler = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+
+let INFO = null;
+const sel = { servico: null, dia: null, inicio: null };
+let passo = 1, token = null, aEnviar = false;
+
+const L = () => INFO?.locale || 'pt-PT';
+const preco = (v) => new Intl.NumberFormat(L(), { style: 'currency', currency: INFO.moeda }).format(v);
+const dur = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}` : `${m} min`);
+const hora = (t) => new Date(t).toLocaleTimeString(L(), { hour: '2-digit', minute: '2-digit' });
+const diaLongo = (t) => new Date(t).toLocaleDateString(L(), { weekday: 'long', day: 'numeric', month: 'long' });
+
+async function api(url, opts) {
+  const r = await fetch('/api/publico' + url, opts && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(opts) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.erro || 'Ocorreu um erro. Tente novamente.'), { status: r.status });
+  return j;
+}
+
+// ---------- Navegação ----------
+const TITULOS = { 1: 'Escolha o serviço', 2: 'Escolha o dia e a hora', 3: 'Os seus dados', 4: '' };
+function irPara(n) {
+  passo = n;
+  for (let i = 1; i <= 4; i++) $('#p' + i).hidden = i !== n;
+  $('#tituloPasso').textContent = TITULOS[n];
+  $('#cabecalho').hidden = n === 4;
+  $('#voltar').hidden = n === 1;
+  $('#progresso').hidden = n === 4;
+  document.querySelectorAll('#progresso span').forEach((s, i) => s.classList.toggle('feito', i < n));
+  $('#barra').hidden = n === 4;
+  $('#erro').hidden = true;
+  atualizarBarra();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (n === 3) {
+    $('#resumo3').innerHTML = resumoHTML();
+    if (!$('#inNome').value) $('#inNome').value = ler('nome');
+    if (!$('#inTel').value) $('#inTel').value = ler('telefone');
+  }
+}
+$('#voltar').onclick = () => irPara(passo - 1);
+window.addEventListener('popstate', () => { if (passo > 1 && passo < 4) irPara(passo - 1); });
+
+function atualizarBarra() {
+  const s = sel.servico;
+  if (!s) { $('#barraResumo').innerHTML = '<span>Escolha um serviço para continuar</span>'; }
+  else {
+    const quando = sel.inicio ? `${new Date(sel.inicio).toLocaleDateString(L(), { weekday: 'short', day: 'numeric', month: 'short' })} · ${hora(sel.inicio)}` : dur(s.duracao_min);
+    $('#barraResumo').innerHTML = `<b>${esc(s.nome)}</b><span>${quando} · ${preco(s.preco)}</span>`;
+  }
+  const b = $('#btnSeguir');
+  b.textContent = passo === 3 ? (aEnviar ? 'A marcar…' : 'Confirmar marcação') : 'Continuar';
+  b.disabled = aEnviar || (passo === 1 && !sel.servico) || (passo === 2 && !sel.inicio);
+}
+
+$('#btnSeguir').onclick = () => {
+  if (passo === 1) { history.pushState({}, ''); irPara(2); carregarDias(); }
+  else if (passo === 2) { history.pushState({}, ''); irPara(3); $('#inNome').value ? $('#inTel').focus() : $('#inNome').focus(); }
+  else if (passo === 3) marcar();
+};
+
+// ---------- 1. Serviços ----------
+function mostrarServicos() {
+  const porCat = {};
+  for (const s of INFO.servicos) (porCat[s.categoria] ||= []).push(s);
+  $('#servicos').className = '';
+  $('#servicos').innerHTML = Object.entries(porCat).map(([cat, lista]) => `
+    <div class="categoria">${esc(cat)}</div>
+    <div class="lista">${lista.map((s) => `
+      <button class="opcao" data-id="${s.id}">
+        <span class="txt"><b>${esc(s.nome)}</b><small>${dur(s.duracao_min)}</small></span>
+        <span class="preco">${preco(s.preco)}</span>
+      </button>`).join('')}</div>`).join('');
+}
+$('#servicos').onclick = (e) => {
+  const b = e.target.closest('.opcao'); if (!b) return;
+  sel.servico = INFO.servicos.find((s) => s.id === Number(b.dataset.id));
+  sel.dia = null; sel.inicio = null;
+  document.querySelectorAll('#servicos .opcao').forEach((x) => x.classList.toggle('ativa', x === b));
+  atualizarBarra();
+  history.pushState({}, ''); irPara(2); carregarDias();
+};
+
+// ---------- 2. Dia e hora ----------
+async function carregarDias() {
+  $('#dias').innerHTML = ''; $('#mes').textContent = '';
+  $('#horasCaixa').innerHTML = '<div class="carregar">A procurar horários…</div>';
+  const dias = await api(`/dias?servicoId=${sel.servico.id}`);
+  $('#dias').innerHTML = dias.map((d) => {
+    const dt = new Date(d.ts);
+    return `<button class="dia" data-dia="${d.dia}" data-ts="${d.ts}" ${d.livre ? '' : 'disabled'} role="option">
+      <small>${dt.toLocaleDateString(L(), { weekday: 'short' }).replace('.', '').slice(0, 3)}</small><b>${dt.getDate()}</b></button>`;
+  }).join('');
+  const primeiro = dias.find((d) => d.livre);
+  if (!primeiro) { $('#horasCaixa').innerHTML = '<div class="vazio">Não há horários livres nos próximos dias para este serviço.<br>Fale connosco pelo WhatsApp.</div>'; return; }
+  escolherDia(sel.dia && dias.find((d) => d.dia === sel.dia && d.livre) ? sel.dia : primeiro.dia);
+}
+$('#dias').onclick = (e) => { const b = e.target.closest('.dia'); if (b && !b.disabled) escolherDia(b.dataset.dia); };
+
+async function escolherDia(dia) {
+  sel.dia = dia; sel.inicio = null; atualizarBarra();
+  const btn = document.querySelector(`.dia[data-dia="${dia}"]`);
+  document.querySelectorAll('.dia').forEach((x) => x.classList.toggle('ativa', x === btn));
+  btn?.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
+  $('#mes').textContent = diaLongo(Number(btn.dataset.ts)).replace(/^./, (c) => c.toUpperCase());
+  $('#horasCaixa').innerHTML = '<div class="carregar">A carregar…</div>';
+  const horas = await api(`/horarios?servicoId=${sel.servico.id}&dia=${dia}`);
+  if (sel.dia !== dia) return; // entretanto escolheu outro dia
+  if (!horas.length) { $('#horasCaixa').innerHTML = '<div class="vazio">Já não há horários neste dia.</div>'; return; }
+  const grupos = { Manhã: [], Tarde: [], Noite: [] };
+  for (const h of horas) { const hh = new Date(h.inicio).getHours(); grupos[hh < 12 ? 'Manhã' : hh < 19 ? 'Tarde' : 'Noite'].push(h); }
+  $('#horasCaixa').innerHTML = Object.entries(grupos).filter(([, l]) => l.length).map(([g, l]) =>
+    `<div class="periodo">${g}</div><div class="horas">${l.map((h) => `<button class="hora" data-inicio="${h.inicio}">${h.hora}</button>`).join('')}</div>`).join('');
+}
+$('#horasCaixa').onclick = (e) => {
+  const b = e.target.closest('.hora'); if (!b) return;
+  sel.inicio = Number(b.dataset.inicio);
+  document.querySelectorAll('.hora').forEach((x) => x.classList.toggle('ativa', x === b));
+  atualizarBarra();
+};
+
+// ---------- 3. Dados e confirmação ----------
+function resumoHTML() {
+  const s = sel.servico;
+  return `
+    <div class="linha-res"><span class="ic">💅</span><span class="v"><b>${esc(s.nome)}</b><small>${dur(s.duracao_min)} · ${preco(s.preco)}</small></span></div>
+    <div class="linha-res"><span class="ic">📅</span><span class="v" style="text-transform:none"><b>${diaLongo(sel.inicio).replace(/^./, (c) => c.toUpperCase())}</b><small>às ${hora(sel.inicio)}</small></span></div>
+    ${INFO.endereco ? `<div class="linha-res"><span class="ic">📍</span><span class="v">${esc(INFO.endereco)}</span></div>` : ''}`;
+}
+
+function erro(msg) { $('#erro').textContent = msg; $('#erro').hidden = false; $('#erro').scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+
+async function marcar() {
+  const f = Object.fromEntries(new FormData($('#form')));
+  if (f.nome.trim().length < 2) { erro('Escreva o seu nome, por favor.'); $('#inNome').focus(); return; }
+  if (f.telefone.replace(/\D/g, '').length < 9) { erro('Escreva o seu número de telemóvel.'); $('#inTel').focus(); return; }
+  aEnviar = true; atualizarBarra(); $('#erro').hidden = true;
+  try {
+    const r = await api('/marcar', { ...f, servicoId: sel.servico.id, inicio: sel.inicio });
+    token = r.token;
+    guardar('nome', f.nome.trim()); guardar('telefone', f.telefone.trim());
+    $('#resumo4').innerHTML = resumoHTML();
+    $('#lnkVer').href = '/m/' + token;
+    history.replaceState({}, '');
+    irPara(4);
+  } catch (e) {
+    erro(e.message);
+    if (e.status === 409) { sel.inicio = null; setTimeout(() => { irPara(2); escolherDia(sel.dia); }, 1800); }
+  } finally { aEnviar = false; atualizarBarra(); }
+}
+
+// ---------- 4. Feito ----------
+$('#btnCal').onclick = () => {
+  const s = sel.servico, z = (t) => new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Agenda//PT', 'BEGIN:VEVENT',
+    `UID:${token}@agenda`, `DTSTAMP:${z(Date.now())}`, `DTSTART:${z(sel.inicio)}`, `DTEND:${z(sel.inicio + s.duracao_min * 60000)}`,
+    `SUMMARY:${s.nome} — ${INFO.nomeNegocio}`, INFO.endereco ? `LOCATION:${INFO.endereco.replace(/,/g, '\\,')}` : '',
+    `URL:${location.origin}/m/${token}`, 'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', 'DESCRIPTION:Lembrete', 'END:VALARM',
+    'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })), download: 'marcacao.ics' });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('#btnNova').onclick = () => { sel.servico = sel.dia = sel.inicio = null; token = null; mostrarServicos(); irPara(1); };
+
+// ---------- Início ----------
+(async () => {
+  try {
+    INFO = await api('/info');
+    document.title = `Marcar · ${INFO.nomeNegocio}`;
+    $('#nome').textContent = INFO.nomeNegocio;
+    $('#slogan').textContent = [INFO.slogan, INFO.endereco].filter(Boolean).join(' · ');
+    $('#logo').textContent = INFO.nomeNegocio.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
+    mostrarServicos();
+    irPara(1);
+  } catch { $('#servicos').textContent = 'Não foi possível carregar. Atualize a página.'; }
+})();
+</script>
+</body>
+</html>

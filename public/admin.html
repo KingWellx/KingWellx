@@ -16,7 +16,8 @@
     <button data-aba="servicos">Serviços</button>
     <button data-aba="bloqueios">Bloqueios</button>
     <button data-aba="conversas">Conversas</button>
-    <a class="btn" href="simulador.html" target="_blank">Simulador ↗</a>
+    <button data-aba="whatsapp">WhatsApp <span id="pontoWa" class="ponto"></span></button>
+    <a class="btn" href="/" target="_blank">Página de marcação ↗</a>
   </nav>
 </header>
 <main>
@@ -46,6 +47,7 @@
         <label>Horário <select name="inicio" id="novaHora" required></select></label>
       </div>
       <label>Notas <input name="notas"></label>
+      <label style="display:flex;gap:8px;align-items:center;color:var(--txt)"><input type="checkbox" name="enviarConfirmacao" checked style="width:auto;margin:0"> Enviar confirmação por WhatsApp</label>
       <button class="btn primario">Marcar</button> <span id="novaMsg"></span>
     </form>
   </section>
@@ -78,6 +80,14 @@
         <button class="btn primario">Bloquear</button>
       </form>
       <div id="listaBlq"></div>
+    </div>
+  </section>
+
+  <!-- WHATSAPP -->
+  <section id="whatsapp" class="oculto">
+    <div class="card">
+      <h2>Ligação ao WhatsApp</h2>
+      <div id="waConteudo" class="vazio">A verificar…</div>
     </div>
   </section>
 
@@ -115,7 +125,7 @@ async function api(url, opts = {}) {
 document.querySelectorAll('nav button').forEach((b) => b.onclick = () => {
   document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('ativo', x === b));
   document.querySelectorAll('main > section').forEach((s) => s.classList.toggle('oculto', s.id !== b.dataset.aba));
-  ({ agenda: carregarAgenda, nova: carregarHoras, servicos: carregarServicos, bloqueios: carregarBloqueios, conversas: carregarConversas })[b.dataset.aba]();
+  ({ agenda: carregarAgenda, nova: carregarHoras, servicos: carregarServicos, bloqueios: carregarBloqueios, conversas: carregarConversas, whatsapp: carregarWhatsapp })[b.dataset.aba]();
 });
 
 // ---------- Agenda ----------
@@ -164,7 +174,7 @@ $('#formNova').onsubmit = async (e) => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target));
   try {
-    await api('/agendamentos', { method: 'POST', body: { ...f, inicio: Number(f.inicio) } });
+    await api('/agendamentos', { method: 'POST', body: { ...f, inicio: Number(f.inicio), enviarConfirmacao: Boolean(f.enviarConfirmacao) } });
     $('#novaMsg').textContent = '✅ Marcado!'; e.target.reset(); carregarHoras();
   } catch (err) { $('#novaMsg').textContent = '⚠️ ' + err.message; }
 };
@@ -236,6 +246,41 @@ $('#formMsg').onsubmit = async (e) => {
 };
 setInterval(() => { if (!$('#conversas').classList.contains('oculto')) { carregarMsgs(); carregarConversas(); } }, 4000);
 
+// ---------- WhatsApp (QR code) ----------
+async function carregarWhatsapp() {
+  const w = await api('/whatsapp');
+  $('#pontoWa').className = 'ponto ' + (w.provedor !== 'qrcode' ? (w.simulador ? 'amarelo' : 'verde') : w.estado === 'ligado' ? 'verde' : 'vermelho');
+  if ($('#whatsapp').classList.contains('oculto')) return;
+  let html;
+  if (w.provedor !== 'qrcode') {
+    html = w.simulador
+      ? '<p>Modo simulador: o WhatsApp não está configurado. Veja o <b>GUIA-WHATSAPP.md</b>.</p>'
+      : `<p>✅ Ligado pela API oficial (${esc(w.provedor)}).</p>`;
+  } else if (w.estado === 'ligado') {
+    html = `<p>✅ <b>Ligado</b> ao número <b>+${esc(w.numero)}</b>. O bot está a responder às clientes.</p>
+      <p class="vazio">Aparece no seu telemóvel em <i>Dispositivos ligados</i>. Para desligar o bot pode removê-lo aí, ou aqui:</p>
+      <button class="btn" id="btnDesligar">Desligar WhatsApp</button>`;
+  } else if (w.estado === 'qr' && w.qr) {
+    html = `<div class="qr-caixa"><img src="${w.qr}" alt="QR code para ligar o WhatsApp" width="280" height="280">
+      <ol>
+        <li>Abra o <b>WhatsApp Business</b> no telemóvel do negócio</li>
+        <li>Toque em <b>⋮ / Definições → Dispositivos ligados</b></li>
+        <li>Toque em <b>Ligar um dispositivo</b> e aponte para este código</li>
+      </ol></div><p class="vazio">O código renova-se sozinho a cada poucos segundos.</p>`;
+  } else {
+    html = `<p>⏳ A ligar ao WhatsApp…</p>${w.erro ? `<p class="vazio">${esc(w.erro)}</p>` : ''}`;
+  }
+  $('#waConteudo').innerHTML = html;
+  $('#waConteudo').classList.remove('vazio');
+  const b = $('#btnDesligar');
+  if (b) b.onclick = async () => {
+    if (!confirm('Desligar o bot do WhatsApp? Terá de ler o QR code outra vez.')) return;
+    await api('/whatsapp/desligar', { method: 'POST' });
+    setTimeout(carregarWhatsapp, 1500);
+  };
+}
+setInterval(carregarWhatsapp, 3000);
+
 // ---------- Início ----------
 (async () => {
   INFO = await api('/info');
@@ -246,6 +291,7 @@ setInterval(() => { if (!$('#conversas').classList.contains('oculto')) { carrega
   $('#de').value = isoDia(hoje);
   $('#ate').value = isoDia(new Date(hoje.getTime() + 7 * 86400000));
   $('#novaDia').value = isoDia(hoje);
+  carregarWhatsapp();
   await carregarServicos();
   carregarAgenda();
 })();

@@ -7,7 +7,14 @@ module.exports = {
   port: Number(env('PORT', 3000)),
   dbPath: env('DB_PATH', 'data/agenda.db'),
   nomeNegocio: env('NOME_NEGOCIO', 'Studio Olhar'),
+  slogan: env('SLOGAN', 'Sobrancelhas & pestanas'),
   endereco: env('ENDERECO', ''),
+  telefoneNegocio: env('TELEFONE_NEGOCIO', ''), // para o botão "Falar no WhatsApp" na página (ex: 351912345678)
+  urlPublica: env('URL_PUBLICA', ''), // ex: https://agenda.studioolhar.pt (usado nos links das mensagens)
+  // false = o WhatsApp serve só para enviar confirmações e lembretes; as mensagens recebidas são para si
+  botAtivo: env('BOT_ATIVO', 'false') === 'true',
+  // Até quantas horas antes a cliente pode cancelar sozinha pelo link
+  cancelamentoMinHoras: Number(env('CANCELAMENTO_MIN_HORAS', 24)),
   moeda: env('MOEDA', 'EUR'),
   locale: env('LOCALE', 'pt-PT'),
 
@@ -23,11 +30,12 @@ module.exports = {
   diasParaAgendar: Number(env('DIAS_PARA_AGENDAR', 14)),
 
   // Lembretes (horas antes)
-  lembretes: env('LEMBRETES_HORAS', '24,2').split(',').map(Number).filter(Boolean).sort((a, b) => b - a),
+  lembretes: env('LEMBRETES_HORAS', '24').split(',').map(Number).filter(Boolean).sort((a, b) => b - a),
 
   // WhatsApp Cloud API (Meta)
   whatsapp: {
-    // 'meta' = ligação direta à Cloud API; '360dialog' = através do parceiro (necessário para coexistência)
+    // 'qrcode' = mesmo número da app, grátis, não oficial (Baileys)
+    // 'meta' = ligação direta à Cloud API; '360dialog' = através do parceiro (coexistência oficial)
     provedor: env('WHATSAPP_PROVEDOR', 'meta').toLowerCase(),
     d360ApiKey: env('D360_API_KEY', ''),
     d360Url: env('D360_URL', 'https://waba-v2.360dialog.io'),

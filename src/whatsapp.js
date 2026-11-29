@@ -7,8 +7,11 @@ const config = require('./config');
 const { get: db } = require('./db');
 
 const usa360 = () => config.whatsapp.provedor === '360dialog';
-const modoSimulador = () =>
-  usa360() ? !config.whatsapp.d360ApiKey : !config.whatsapp.token || !config.whatsapp.phoneNumberId;
+const usaQr = () => config.whatsapp.provedor === 'qrcode';
+const modoSimulador = () => {
+  if (usaQr()) return false;
+  return usa360() ? !config.whatsapp.d360ApiKey : !config.whatsapp.token || !config.whatsapp.phoneNumberId;
+};
 
 function registar(telefone, direcao, texto) {
   db().prepare('INSERT INTO mensagens (telefone, direcao, texto, criado_em) VALUES (?, ?, ?, ?)')
@@ -33,12 +36,17 @@ async function chamarApi(payload) {
 }
 
 async function enviarTexto(telefone, texto) {
-  registar(telefone, 'saida', texto);
+  let r;
   if (modoSimulador()) {
     console.log(`[simulador] → ${telefone}:\n${texto}\n`);
-    return { simulado: true };
+    r = { simulado: true };
+  } else if (usaQr()) {
+    r = await require('./whatsapp-qr').enviarTexto(telefone, texto);
+  } else {
+    r = await chamarApi({ to: telefone, type: 'text', text: { body: texto, preview_url: false } });
   }
-  return chamarApi({ to: telefone, type: 'text', text: { body: texto, preview_url: false } });
+  registar(telefone, 'saida', texto); // só fica no histórico se foi mesmo enviada
+  return r;
 }
 
 /**
@@ -46,6 +54,7 @@ async function enviarTexto(telefone, texto) {
  * fora da janela de 24h, como lembretes). `textoFallback` fica no histórico.
  */
 async function enviarTemplate(telefone, nome, parametros, textoFallback) {
+  if (usaQr()) return enviarTexto(telefone, textoFallback); // por QR code não há templates nem regra das 24h
   registar(telefone, 'saida', textoFallback);
   if (modoSimulador()) {
     console.log(`[simulador] → ${telefone} (template ${nome}):\n${textoFallback}\n`);
@@ -119,5 +128,5 @@ function extrairEcos(body) {
 }
 
 module.exports = {
-  enviarTexto, enviarTemplate, assinaturaValida, segredoValido, extrairMensagens, extrairEcos, registar, modoSimulador,
+  usaQr, enviarTexto, enviarTemplate, assinaturaValida, segredoValido, extrairMensagens, extrairEcos, registar, modoSimulador,
 };

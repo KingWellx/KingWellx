@@ -1,24 +1,28 @@
-# Agenda de Sobrancelhas & Pestanas com WhatsApp
+# Marcações de Sobrancelhas & Pestanas
 
-Sistema de agendamentos com **chatbot no WhatsApp**, **lembretes automáticos** e **painel de gestão**.
+Página de marcação online com **confirmação automática por WhatsApp**.
 
-## O que faz
+## Como funciona
 
-**Para a cliente (pelo WhatsApp)**
-- Menu automático: marcar, ver marcações, cancelar, preços, falar com a atendente
-- Escolhe serviço → dia → horário (só aparecem horários realmente livres)
-- Recebe lembrete **24h antes** (com botão 1 = confirmo / 2 = cancelar) e **2h antes**
-- Ao pedir "atendente", o bot fica em silêncio para a dona responder pessoalmente
+1. A cliente abre o link da página (no Instagram, no Google, na bio…).
+2. Escolhe o **serviço → dia → hora**, e indica o nome e o telemóvel.
+3. Recebe logo a **confirmação no WhatsApp**, enviada do número do negócio, com um link para
+   ver ou cancelar a marcação.
+4. Na véspera recebe um **lembrete** (pode desligar).
+5. Você recebe um aviso de cada marcação e gere tudo no **painel**.
 
-**Para a dona do negócio (painel web)**
-- Agenda do dia/semana com estados: marcado, confirmado, concluído, faltou, cancelado
-- Marcações manuais (telefone/balcão), sem conflitos de horário
-- Gestão de serviços, preços e durações
-- Bloqueio de horários (férias, folgas)
-- Caixa de conversas para responder às clientes
-- Aviso no próprio WhatsApp de cada nova marcação, cancelamento ou pedido de atendente
+O WhatsApp **não responde automaticamente** às mensagens: as conversas continuam a ser suas.
+(Se um dia quiser um menu automático no WhatsApp, basta `BOT_ATIVO=true`.)
 
-## Começar (5 minutos)
+## Páginas
+
+| Endereço | Para quem |
+|---|---|
+| `/` | Clientes: fazer uma marcação |
+| `/m/<código>` | Clientes: ver ou cancelar a marcação (link enviado no WhatsApp) |
+| `/admin` | Você: agenda, marcações manuais, serviços e preços, bloqueios, ligação ao WhatsApp |
+
+## Experimentar no computador
 
 ```bash
 npm install
@@ -28,33 +32,36 @@ npm install
 cp .env.example .env
 ```
 
+Para testar sem WhatsApp, ponha `WHATSAPP_PROVEDOR=meta` no `.env` (sem token fica em modo
+simulador: as mensagens aparecem só no terminal).
+
 ```bash
 npm start
 ```
 
-Abra http://localhost:3000 (utilizador: qualquer, senha: `ADMIN_SENHA`).
-Sem credenciais da Meta, o sistema corre em **modo simulador**: abra
-http://localhost:3000/simulador.html e converse com o bot como se fosse uma cliente.
+Abra http://localhost:3000 (página de marcação) e http://localhost:3000/admin
+(qualquer utilizador, senha = `ADMIN_SENHA`).
 
 Testes automáticos: `npm test`
 
-## Ligar ao WhatsApp real
+## Pôr a funcionar a sério
 
-Siga o **[guia passo a passo](GUIA-WHATSAPP.md)**. O sistema liga-se ao **mesmo número da app
-WhatsApp Business** (coexistência, através da 360dialog): o bot responde às clientes e, quando a dona
-responde pela app, o bot fica calado nessa conversa. Também suporta ligação direta à Meta com um
-número dedicado.
+Siga o **[guia passo a passo](GUIA-WHATSAPP.md)**: servidor grátis na Oracle Cloud, endereço com
+HTTPS grátis e ligação do seu WhatsApp Business por QR code.
 
 ## Estrutura
 
 | Ficheiro | Função |
 |---|---|
-| `src/server.js` | Servidor, webhook do WhatsApp, API do painel |
-| `src/bot.js` | Conversa do chatbot (menus e estados) |
+| `public/marcar.html` | Página de marcação |
+| `public/marcacao.html` | Página "a minha marcação" (ver/cancelar) |
+| `public/admin.html` | Painel de gestão |
+| `src/server.js` | Servidor e API |
 | `src/agenda.js` | Regras: horários livres, marcações, conflitos |
-| `src/lembretes.js` | Envio automático de lembretes (verifica a cada minuto) |
-| `src/whatsapp.js` | Envio pela Cloud API / modo simulador |
+| `src/lembretes.js` | Confirmações e lembretes por WhatsApp (verifica a cada minuto) |
+| `src/whatsapp-qr.js` | Ligação ao WhatsApp por QR code |
+| `src/whatsapp.js` | Envio de mensagens (QR code, Meta ou 360dialog) |
+| `src/bot.js` | Menu automático no WhatsApp (desligado por omissão) |
 | `src/db.js` | Base de dados SQLite (cria-se sozinha em `data/`) |
-| `public/` | Painel admin e simulador |
 
-Requer Node.js 22.13 ou superior (usa o SQLite incluído no Node).
+Requer Node.js 22.13 ou superior.

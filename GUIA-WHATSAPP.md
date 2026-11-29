@@ -1,157 +1,144 @@
-# Guia: ligar o bot ao seu WhatsApp Business (mesmo número)
+# Guia: pôr a página de marcações online (grátis)
 
-Este guia liga o sistema ao **número que já usa na app WhatsApp Business**, sem deixar de usar a app.
-A Meta chama a isto **coexistência**. Só é possível através de um parceiro oficial da Meta. Usamos
-a **360dialog**, mas o sistema funciona também com ligação direta à Meta (ver o fim do guia).
+No fim deste guia terá:
+- a página de marcação em `https://o-seu-nome.duckdns.org`
+- o painel em `https://o-seu-nome.duckdns.org/admin`
+- as confirmações a sair **do seu número de WhatsApp Business**
 
-## Como fica a funcionar
+Custo: **0 €**. Tempo: cerca de 1 hora.
 
-- As clientes escrevem para o seu número de sempre. O **bot responde sozinho** com o menu,
-  faz marcações, cancela e envia lembretes.
-- **Continua a ver tudo na app WhatsApp Business** e pode responder quando quiser.
-- **Quando responde pela app a uma cliente, o bot fica calado nessa conversa** durante 12h
-  (`PAUSA_ATENDENTE_HORAS`), para não se meter. Se a cliente escrever *menu*, o bot volta.
-- Todas as conversas (as do bot e as suas) ficam no separador **Conversas** do painel.
-
-⚠️ **O bot responde a todas as mensagens** que não estejam numa conversa sua recente. Uma cliente
-habitual que escreva "olá" recebe o menu automático. Se preferir outro comportamento (por exemplo,
-o bot só responder a quem escrever "marcar"), é fácil de mudar. Basta pedir.
-
-## Antes de começar
-
-- App **WhatsApp Business** atualizada (versão 2.24.17 ou superior). Veja em
-  *Definições → Ajuda → Informação da app*.
-- Uma conta no **Facebook** e um **portfólio empresarial** da Meta (cria-se durante o processo).
-- Um cartão para pagamentos (os lembretes enviados pelo sistema são mensagens pagas à Meta;
-  as mensagens que envia pela app continuam grátis).
-- O servidor já online (passo 1).
-
-Segundo a documentação dos parceiros, convém saber três coisas sobre a coexistência:
-- **O WhatsApp Web e os outros dispositivos ligados são desligados** durante a ligação. Fica só
-  o telemóvel principal. Pode voltar a ligá-los depois, mas confirme com a 360dialog se as
-  mensagens enviadas a partir deles também chegam ao sistema.
-- **Tem de abrir a app WhatsApp Business pelo menos de 13 em 13 dias** para a ligação se manter ativa.
-- Não apague nem volte a registar o número na app enquanto estiver ligado.
+> ⚠️ **Sobre o WhatsApp por QR code:** o sistema liga-se ao seu WhatsApp Business como um
+> "dispositivo ligado" (como o WhatsApp Web). É grátis e continua a usar a app normalmente, mas
+> **não é uma ligação oficial**: o WhatsApp pode bloquear números que enviam mensagens automáticas.
+> O risco é baixo neste uso (só mensagens para clientes que acabaram de marcar), mas existe.
+> Ver as boas práticas no fim.
 
 ---
 
-## Passo 1 — Pôr o servidor online
+## Passo 1 — Criar o servidor grátis na Oracle Cloud
 
-O servidor tem de estar num endereço **HTTPS** público, com um disco que não se apague.
+1. Crie conta em https://www.oracle.com/cloud/free/ (**"Start for free"**).
+   - Pede um cartão **só para verificar a identidade**. A conta "Always Free" não cobra nada.
+   - Na **região**, escolha uma perto de si (ex.: *Spain Central – Madrid*). Não dá para mudar depois.
+2. No painel da Oracle: **☰ → Compute → Instances → Create instance**.
+   - **Name:** `agenda`
+   - **Image:** clique em *Change image* → **Ubuntu** (24.04).
+   - **Shape:** *Change shape* → **Ampere → VM.Standard.A1.Flex** com 1 OCPU e 6 GB.
+     Se disser que não há capacidade, escolha **AMD → VM.Standard.E2.1.Micro**, que também é grátis e chega.
+   - **SSH keys:** *Generate a key pair for me* → **Save private key** (guarde bem este ficheiro).
+   - Clique em **Create**. Quando ficar verde (*Running*), copie o **Public IP address**.
+3. Abrir as portas do site: na página da instância, clique na **Subnet** → **Security Lists** →
+   **Default Security List** → **Add Ingress Rules**:
+   - Source CIDR `0.0.0.0/0`, IP Protocol TCP, Destination Port Range **`80,443`** → **Add**.
 
-**Railway (mais fácil)**
-1. Crie conta em https://railway.app → **New Project → Deploy from GitHub repo** → este repositório.
-2. O Railway usa o `Dockerfile` automaticamente.
-3. **Settings → Volumes**: adicione um volume montado em `/app/data`.
-4. **Settings → Networking → Generate Domain**. Fica com um endereço tipo `https://agenda-xxxx.up.railway.app`.
-5. Em **Variables**, comece por estas (as do WhatsApp vêm nos passos seguintes):
-   ```
-   NOME_NEGOCIO=O nome do seu espaço
-   ENDERECO=A sua morada
-   ADMIN_SENHA=uma-senha-forte
-   WEBHOOK_SEGREDO=uma-frase-longa-e-aleatoria-sem-espacos
-   ```
-6. Abra `https://o-seu-endereco/saude`. Deve aparecer `{"ok":true,...}`.
+## Passo 2 — Endereço grátis com DuckDNS
 
-(Alternativa: qualquer servidor com Docker, ver o fim do guia.)
+1. Entre em https://www.duckdns.org (com Google ou GitHub).
+2. Escreva um nome (ex.: `studioolhar`) → **add domain**. Fica `studioolhar.duckdns.org`.
+3. No campo **current ip**, ponha o **IP público** da Oracle → **update ip**.
 
-## Passo 2 — Ligar o número através da 360dialog
+## Passo 3 — Instalar o sistema no servidor
 
-1. Crie conta em https://hub.360dialog.com e escolha um plano (a 360dialog cobra uma mensalidade
-   pelo número; veja os preços no site).
-2. Comece a ligação do número. Quando perguntar se o número **já está em uso no WhatsApp**,
-   escolha a opção de **ligar o número da app WhatsApp Business** (coexistência).
-3. Siga o assistente da Meta que se abre: entre com o Facebook, crie ou escolha o portfólio
-   empresarial e indique o seu número.
-4. No telemóvel, a app WhatsApp Business mostra um pedido (ou um QR code a ler) para autorizar
-   a ligação. Aceite.
-5. No fim, na 360dialog, gere a **API key** desse número e guarde-a.
+Ligue-se ao servidor (no Windows use o *PowerShell*; no Mac o *Terminal*), substituindo o caminho
+da chave e o IP:
 
-> Os nomes exatos dos botões podem variar, porque a 360dialog e a Meta mudam o assistente com
-> alguma frequência. Se ficar com dúvidas, o suporte da 360dialog ajuda nesta parte.
+```bash
+ssh -i caminho/para/a-chave.key ubuntu@O_SEU_IP
+```
 
-## Passo 3 — Ligar a 360dialog ao servidor
+(Se disser que a chave tem permissões demasiado abertas, no Mac/Linux corra antes
+`chmod 600 caminho/para/a-chave.key`.)
 
-1. No Railway, acrescente as variáveis:
-   ```
-   WHATSAPP_PROVEDOR=360dialog
-   D360_API_KEY=a-api-key-do-passo-2
-   ```
-   e reinicie. Nos registos deve aparecer `✅ WhatsApp configurado (360dialog)`.
-2. Na 360dialog, defina o **webhook** do número para:
-   ```
-   https://o-seu-endereco/webhook/O-SEU-WEBHOOK_SEGREDO
-   ```
-   (é o endereço do passo 1, mais `/webhook/` e a frase de `WEBHOOK_SEGREDO`).
-   - Pode fazê-lo no painel da 360dialog ou com este comando (confirme o endereço na
-     documentação da 360dialog, em *Webhooks*):
-     ```bash
-     curl -X POST https://waba-v2.360dialog.io/v1/configs/webhook -H "D360-API-KEY: A_SUA_API_KEY" -H "Content-Type: application/json" -d '{"url":"https://o-seu-endereco/webhook/O-SEU-WEBHOOK_SEGREDO"}'
-     ```
-   - Se gerar uma API key nova, o webhook é apagado e tem de o definir outra vez.
-3. Confirme com a 360dialog que os **ecos de mensagens da app** (`smb_message_echoes`) estão
-   ativos para o número. É isto que faz o bot calar-se quando responde pela app.
+Já dentro do servidor, corra um comando de cada vez:
 
-👉 **Teste:** de outro telemóvel, escreva "olá" para o número do negócio. O bot deve responder com
-o menu, e a conversa aparece também na sua app. Depois responda-lhe pela app e escreva outra
-coisa do outro telemóvel: o bot deve ficar calado.
+```bash
+sudo iptables -I INPUT 6 -p tcp -m multiport --dports 80,443 -j ACCEPT && sudo netfilter-persistent save
+```
 
-## Passo 4 — Modelo de mensagem para os lembretes
+```bash
+curl -fsSL https://get.docker.com | sudo sh
+```
 
-O WhatsApp só deixa o negócio escrever livremente até 24h depois da última mensagem da cliente.
-Os lembretes chegam normalmente mais tarde, por isso precisam de um **modelo aprovado** pela Meta.
-Na 360dialog (secção de *Templates*) ou no WhatsApp Manager da Meta:
+```bash
+git clone -b claude/magical-wozniak-vcsqx0 https://github.com/kingwellx/KingWellx.git agenda && cd agenda
+```
 
-1. **Categoria:** Utilidade · **Nome:** `lembrete_marcacao` · **Idioma:** Português (PT)
-2. **Corpo** (os números entre chavetas são preenchidos automaticamente, por esta ordem):
-   ```
-   Olá {{1}}! Lembramos a sua marcação de {{2}} em {{3}} às {{4}}.
-   Responda 1 para confirmar presença ou 2 se precisar de cancelar.
-   ```
-   {{1}} nome · {{2}} serviço · {{3}} dia · {{4}} hora
-3. (Opcional) **Botões de resposta rápida:** `Confirmo presença` e `Preciso cancelar`. O bot entende os dois.
-4. Depois de aprovado, acrescente:
-   ```
-   WHATSAPP_TEMPLATE_LEMBRETE=lembrete_marcacao
-   WHATSAPP_TEMPLATE_IDIOMA=pt_PT
-   ```
+(Se o repositório for privado, o GitHub pede utilizador e um *token* em vez da senha. Crie-o em
+GitHub → Settings → Developer settings → Personal access tokens.)
 
-## Passo 5 — Ajustar ao seu negócio
+```bash
+cp .env.example .env && nano .env
+```
 
-| Variável | Para quê |
-|---|---|
-| `HORARIO_ABERTURA`, `HORARIO_FECHO` | Ex.: `09:00` e `19:00` |
-| `PAUSA_INICIO`, `PAUSA_FIM` | Almoço (deixe vazio se não fechar) |
-| `DIAS_FUNCIONAMENTO` | `0`=Dom … `6`=Sáb, ex.: `2,3,4,5,6` (terça a sábado) |
-| `ANTECEDENCIA_MINIMA_MIN` | Com quanta antecedência aceita marcações (minutos) |
-| `PAUSA_ATENDENTE_HORAS` | Quanto tempo o bot fica calado depois de responder pela app |
-| `ADMIN_TELEFONE` | Um **segundo** telemóvel seu para receber avisos de marcações. Deixe vazio se não tiver: vê tudo na app e no painel |
+No editor, preencha pelo menos:
+- `DOMINIO` e `URL_PUBLICA` com o seu endereço do DuckDNS
+- `NOME_NEGOCIO`, `ENDERECO` e o horário
+- `ADMIN_SENHA`: uma senha forte, porque o painel fica na internet
+- `ADMIN_TELEFONE`: o seu número (ex.: `351912345678`), para receber o aviso de cada marcação
 
-Os serviços, preços e durações mudam-se no painel: `https://o-seu-endereco/` (senha = `ADMIN_SENHA`).
+Guarde com **Ctrl+O, Enter** e saia com **Ctrl+X**. Depois:
+
+```bash
+sudo docker compose up -d --build
+```
+
+Espere 1 a 2 minutos e abra `https://o-seu-nome.duckdns.org`. Deve aparecer a página de marcação. 🎉
+
+## Passo 4 — Ligar o seu WhatsApp Business
+
+1. No computador, abra `https://o-seu-nome.duckdns.org/admin` (utilizador: qualquer; senha: `ADMIN_SENHA`).
+2. Vá ao separador **WhatsApp**. Aparece um QR code.
+3. No telemóvel do negócio: **WhatsApp Business → ⋮ (ou Definições) → Dispositivos ligados →
+   Ligar um dispositivo** e aponte para o QR code.
+4. O painel passa a mostrar **✅ Ligado**.
+
+👉 **Teste:** faça uma marcação na página com o seu número pessoal. A confirmação deve chegar
+em segundos, enviada do número do negócio.
+
+## Passo 5 — Ajustar e divulgar
+
+- No painel, em **Serviços**, ajuste nomes, preços e durações.
+- Em **Bloqueios**, marque férias e folgas.
+- Ponha o link `https://o-seu-nome.duckdns.org` na bio do Instagram, no Google Maps e na
+  mensagem de ausência do WhatsApp Business.
 
 ---
 
-## Anexo A — Servidor próprio com Docker
+## Boas práticas para não ter problemas com o WhatsApp
 
+- O sistema só envia mensagens a **quem acabou de marcar** (confirmação) e um lembrete na véspera.
+  **Não o use para promoções ou envios em massa.**
+- As mensagens saem com intervalos e com "a escrever…", para parecerem naturais.
+- Abra a app WhatsApp Business no telemóvel com regularidade. Se o telemóvel estiver muito tempo
+  sem internet, o WhatsApp desliga os dispositivos ligados. Se isso acontecer, o painel mostra
+  outra vez o QR code: basta voltar a ler. As mensagens que ficaram por enviar saem quando voltar a ligar.
+- Para reduzir ainda mais as mensagens, pode desligar os lembretes com `LEMBRETES_HORAS=` (vazio).
+
+## Manutenção
+
+Atualizar para uma versão nova:
 ```bash
-docker build -t agenda .
+cd ~/agenda && git pull && sudo docker compose up -d --build
 ```
+
+Ver os registos (se algo não funcionar):
 ```bash
-docker run -d --restart unless-stopped -p 3000:3000 -v agenda-dados:/app/data --env-file .env agenda
+cd ~/agenda && sudo docker compose logs --tail 100 app
 ```
-Ponha um proxy com HTTPS à frente (Caddy ou Nginx com Let's Encrypt).
 
-## Anexo B — Ligação direta à Meta (sem parceiro, sem coexistência)
+Cópia de segurança da base de dados (marcações e clientes) para a pasta atual:
+```bash
+sudo docker compose cp app:/app/data/agenda.db ./copia-agenda.db
+```
 
-Serve para um **número dedicado ao bot**, que deixa de funcionar na app. Em developers.facebook.com:
-crie uma app com o produto WhatsApp e obtenha o *Phone number ID* e um token permanente (utilizador
-do sistema com as permissões `whatsapp_business_messaging` e `whatsapp_business_management`).
-Configure o webhook para `https://o-seu-endereco/webhook/O-SEU-WEBHOOK_SEGREDO`, com o token de
-verificação igual a `WHATSAPP_VERIFY_TOKEN`, e subscreva **messages**. Variáveis:
-```
-WHATSAPP_PROVEDOR=meta
-WHATSAPP_TOKEN=...
-WHATSAPP_PHONE_NUMBER_ID=...
-WHATSAPP_VERIFY_TOKEN=...
-WHATSAPP_APP_SECRET=...
-```
+## Anexo — Ligações oficiais (pagas)
+
+Se um dia preferir a API oficial do WhatsApp (sem risco de bloqueio), o sistema também a suporta:
+- **Número dedicado ao bot, ligação direta à Meta:** `WHATSAPP_PROVEDOR=meta` com
+  `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN` e `WHATSAPP_APP_SECRET`.
+  Webhook em `https://o-seu-endereco/webhook/<WEBHOOK_SEGREDO>`.
+- **Mesmo número da app (coexistência), através da 360dialog:** `WHATSAPP_PROVEDOR=360dialog` com `D360_API_KEY`
+  e `WEBHOOK_SEGREDO`.
+
+Em ambos os casos os lembretes precisam de um modelo de mensagem aprovado pela Meta
+(`WHATSAPP_TEMPLATE_LEMBRETE`). Os parâmetros são, por esta ordem: nome, serviço, dia e hora.

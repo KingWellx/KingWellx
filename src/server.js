@@ -10,6 +10,7 @@ const lembretes = require('./lembretes');
 
 async function tratarMensagem({ telefone, texto, nome }) {
   wa.registar(telefone, 'entrada', texto);
+  if (!config.botAtivo) return []; // o WhatsApp só envia confirmações/lembretes; quem responde é a dona
   const { respostas, avisos } = bot.processar(telefone, texto, { nomePerfil: nome });
   for (const r of respostas) await wa.enviarTexto(telefone, r);
   if (config.adminTelefone && config.adminTelefone !== telefone) {
@@ -18,9 +19,120 @@ async function tratarMensagem({ telefone, texto, nome }) {
   return respostas;
 }
 
+// Limite simples de pedidos por IP (contra abusos da página pública)
+function limitador(max, janelaMs) {
+  const hits = new Map();
+  return (req, res, next) => {
+    const agora = Date.now();
+    const lista = (hits.get(req.ip) || []).filter((t) => agora - t < janelaMs);
+    if (lista.length >= max) return res.status(429).json({ erro: 'Demasiados pedidos. Tente daqui a alguns minutos.' });
+    lista.push(agora);
+    hits.set(req.ip, lista);
+    if (hits.size > 5000) hits.clear();
+    next();
+  };
+}
+
+const isoDia = (ts) => {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const diaDeIso = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(String(s)) ? new Date(`${s}T12:00:00`).getTime() : NaN);
+
+/** O que a cliente pode ver da sua marcação (sem dados de outras pessoas) */
+function vistaPublica(a) {
+  return {
+    servico: a.servico, inicio: a.inicio, fim: a.fim, preco: a.preco, duracao_min: a.duracao_min,
+    estado: a.estado, nome: a.cliente ? a.cliente.trim().split(/\s+/)[0] : '',
+    podeCancelar: ['marcado', 'confirmado'].includes(a.estado) && a.inicio - Date.now() > config.cancelamentoMinHoras * 3600000,
+    cancelamentoMinHoras: config.cancelamentoMinHoras,
+  };
+}
+
+function rotasPublicas() {
+  const r = express.Router();
+
+  r.get('/info', (_req, res) => {
+    const qr = wa.usaQr() ? require('./whatsapp-qr').estado().numero : null;
+    res.json({
+      nomeNegocio: config.nomeNegocio, slogan: config.slogan, endereco: config.endereco,
+      telefoneNegocio: config.telefoneNegocio || qr || '', locale: config.locale, moeda: config.moeda,
+      servicos: ag.listarServicos().map(({ id, nome, categoria, duracao_min, preco }) => ({ id, nome, categoria, duracao_min, preco })),
+    });
+  });
+
+  r.get('/dias', (req, res) => {
+    const servicoId = Number(req.query.servicoId);
+    if (!ag.obterServico(servicoId)) return res.status(400).json({ erro: 'Serviço inválido' });
+    const dias = [];
+    for (let i = 0; i <= config.diasParaAgendar; i++) {
+      const d = new Date();
+      d.setHours(12, 0, 0, 0);
+      d.setDate(d.getDate() + i);
+      dias.push({ dia: isoDia(d), ts: d.getTime(), livre: ag.horariosLivres(servicoId, d.getTime()).length > 0 });
+    }
+    res.json(dias);
+  });
+
+  r.get('/horarios', (req, res) => {
+    const dia = diaDeIso(req.query.dia);
+    if (Number.isNaN(dia)) return res.status(400).json({ erro: 'Dia inválido' });
+    res.json(ag.horariosLivres(Number(req.query.servicoId), dia).map((t) => ({ inicio: t, hora: ag.fmtHora(t) })));
+  });
+
+  r.post('/marcar', limitador(6, 10 * 60000), (req, res) => {
+    const { servicoId, inicio, nome, telefone, notas, website } = req.body || {};
+    if (website) return res.status(400).json({ erro: 'Pedido inválido' }); // campo escondido: só robôs o preenchem
+    const tel = ag.normalizarTelefone(telefone);
+    const nomeLimpo = String(nome || '').trim().slice(0, 60);
+    if (nomeLimpo.length < 2) return res.status(400).json({ erro: 'Indique o seu nome.' });
+    if (!tel) return res.status(400).json({ erro: 'Número de telemóvel inválido.' });
+    if (ag.proximosDoCliente(tel).length >= 3) {
+      return res.status(400).json({ erro: 'Já tem 3 marcações futuras. Para mais, fale connosco pelo WhatsApp.' });
+    }
+    try {
+      const a = ag.criarAgendamento({
+        telefone: tel, nome: nomeLimpo, servicoId: Number(servicoId), inicio: Number(inicio),
+        notas: notas ? String(notas).slice(0, 300) : null, origem: 'online', enviarConfirmacao: true,
+      });
+      if (!ag.obterCliente(tel).nome) ag.definirNomeCliente(tel, nomeLimpo);
+      lembretes.verificar().catch(() => {}); // envia já a confirmação por WhatsApp
+      res.status(201).json({ token: a.token, marcacao: vistaPublica(a) });
+    } catch (e) {
+      res.status(e.code === 'OCUPADO' ? 409 : 400).json({
+        erro: e.code === 'OCUPADO' ? 'Esse horário acabou de ser ocupado. Escolha outro, por favor.' : e.message,
+      });
+    }
+  });
+
+  r.get('/marcacao/:token', (req, res) => {
+    const a = ag.obterPorToken(req.params.token);
+    if (!a) return res.status(404).json({ erro: 'Marcação não encontrada' });
+    res.json(vistaPublica(a));
+  });
+
+  r.post('/marcacao/:token/cancelar', limitador(10, 10 * 60000), async (req, res) => {
+    const a = ag.obterPorToken(req.params.token);
+    if (!a) return res.status(404).json({ erro: 'Marcação não encontrada' });
+    if (!vistaPublica(a).podeCancelar) return res.status(400).json({ erro: 'Esta marcação já não pode ser cancelada online.' });
+    const c = ag.mudarEstado(a.id, 'cancelado');
+    if (config.adminTelefone) {
+      wa.enviarTexto(config.adminTelefone,
+        `❌ Cancelamento online: ${c.cliente || ''} (+${c.telefone})\n${c.servico} — ${ag.fmtDia(c.inicio)} às ${ag.fmtHora(c.inicio)}`)
+        .catch((e) => console.error('Aviso à dona:', e.message));
+    }
+    res.json(vistaPublica(c));
+  });
+
+  return r;
+}
+
 function criarApp() {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ verify: (req, _res, buf) => { req.rawBody = buf; } }));
+
+  app.use('/api/publico', rotasPublicas());
 
   app.get('/saude', (_req, res) => res.json({ ok: true, whatsapp: !wa.modoSimulador() }));
 
@@ -71,13 +183,16 @@ function criarApp() {
   });
 
   api.post('/agendamentos', (req, res) => {
-    const { telefone, nome, servicoId, inicio, notas } = req.body || {};
+    const { telefone, nome, servicoId, inicio, notas, enviarConfirmacao } = req.body || {};
     if (!telefone || !servicoId || !inicio) return res.status(400).json({ erro: 'telefone, servicoId e inicio são obrigatórios' });
+    const tel = ag.normalizarTelefone(telefone);
+    if (!tel) return res.status(400).json({ erro: 'Número de telemóvel inválido' });
     try {
       const a = ag.criarAgendamento({
-        telefone: String(telefone).replace(/\D/g, ''), nome, servicoId: Number(servicoId),
-        inicio: new Date(inicio).getTime(), notas, origem: 'admin',
+        telefone: tel, nome, servicoId: Number(servicoId),
+        inicio: new Date(inicio).getTime(), notas, origem: 'admin', enviarConfirmacao: Boolean(enviarConfirmacao),
       });
+      if (enviarConfirmacao) lembretes.verificar().catch(() => {});
       res.status(201).json(a);
     } catch (e) {
       res.status(e.code === 'OCUPADO' ? 409 : 400).json({ erro: e.message });
@@ -155,12 +270,23 @@ function criarApp() {
     const respostas = await tratarMensagem({ telefone, texto: String(req.body.texto || ''), nome: req.body.nome });
     res.json({ respostas });
   });
+  // Estado da ligação por QR code
+  api.get('/whatsapp', (_req, res) => res.json(
+    wa.usaQr() ? { provedor: 'qrcode', ...require('./whatsapp-qr').estado() } : { provedor: config.whatsapp.provedor, simulador: wa.modoSimulador() }));
+  api.post('/whatsapp/desligar', async (_req, res) => {
+    if (!wa.usaQr()) return res.sendStatus(400);
+    await require('./whatsapp-qr').desligar();
+    res.sendStatus(204);
+  });
   api.post('/lembretes/verificar', async (_req, res) => res.json({ enviados: await lembretes.verificar() }));
 
   app.use('/api', api);
   app.use(['/admin.html', '/simulador.html'], auth);
-  app.use(express.static(path.join(__dirname, '..', 'public')));
-  app.get('/', (_req, res) => res.redirect('/admin.html'));
+  const pub = path.join(__dirname, '..', 'public');
+  app.get('/', (_req, res) => res.sendFile(path.join(pub, 'marcar.html')));
+  app.get('/m/:token', (_req, res) => res.sendFile(path.join(pub, 'marcacao.html')));
+  app.get('/admin', (_req, res) => res.redirect('/admin.html'));
+  app.use(express.static(pub, { index: false }));
   return app;
 }
 
@@ -168,7 +294,7 @@ if (require.main === module) {
   db.abrir();
   criarApp().listen(config.port, () => {
     console.log(`✨ ${config.nomeNegocio} a correr em http://localhost:${config.port}`);
-    console.log(wa.modoSimulador()
+    if (!wa.usaQr()) console.log(wa.modoSimulador()
       ? '⚠️  WhatsApp não configurado: modo simulador (abra /simulador.html)'
       : `✅ WhatsApp configurado (${config.whatsapp.provedor})`);
     if (!wa.modoSimulador() && !config.whatsapp.appSecret && !config.whatsapp.webhookSegredo) {
@@ -176,6 +302,13 @@ if (require.main === module) {
     }
     if (config.adminSenha === 'admin') console.log('⚠️  Defina ADMIN_SENHA no .env antes de pôr em produção!');
   });
+  if (wa.usaQr()) {
+    require('./whatsapp-qr').iniciar({
+      receber: tratarMensagem,
+      eco: ({ telefone, texto }) => { wa.registar(telefone, 'saida', `👩 ${texto}`); bot.pausarParaHumano(telefone); },
+    });
+    console.log('📱 Ligação por QR code: abra o painel → WhatsApp para ler o código');
+  }
   lembretes.iniciar();
 }
 

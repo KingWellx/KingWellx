@@ -1,5 +1,7 @@
 process.env.DB_PATH = ':memory:';
 process.env.TZ = 'Europe/Lisbon';
+process.env.BOT_ATIVO = 'true';
+process.env.LEMBRETES_HORAS = '24,2';
 process.env.DIAS_FUNCIONAMENTO = '2,3,4,5,6';
 process.env.WHATSAPP_TOKEN = '';
 

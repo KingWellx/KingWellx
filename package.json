@@ -9,8 +9,13 @@
     "dev": "node --no-warnings --watch --env-file-if-exists=.env src/server.js",
     "test": "node --no-warnings --test test/*.test.js"
   },
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "dependencies": {
-    "express": "^5.1.0"
+    "baileys": "7.0.0-rc14",
+    "express": "^5.1.0",
+    "pino": "10.4.0",
+    "qrcode": "1.5.4"
   }
 }

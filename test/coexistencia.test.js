@@ -1,5 +1,7 @@
 process.env.DB_PATH = ':memory:';
 process.env.TZ = 'Europe/Lisbon';
+process.env.BOT_ATIVO = 'true';
+process.env.LEMBRETES_HORAS = '24,2';
 process.env.WHATSAPP_PROVEDOR = '360dialog';
 process.env.D360_API_KEY = ''; // sem chave -> modo simulador (não envia nada para fora)
 process.env.WEBHOOK_SEGREDO = 'segredo-teste-123';

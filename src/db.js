@@ -67,6 +67,12 @@ function abrir(caminho = config.dbPath) {
     CREATE INDEX IF NOT EXISTS idx_msg_tel ON mensagens(telefone, id);
   `);
 
+  // Migrações
+  const colunas = db.prepare('PRAGMA table_info(agendamentos)').all().map((c) => c.name);
+  if (!colunas.includes('token')) db.exec('ALTER TABLE agendamentos ADD COLUMN token TEXT');
+  if (!colunas.includes('confirmacao_enviada')) db.exec('ALTER TABLE agendamentos ADD COLUMN confirmacao_enviada INTEGER NOT NULL DEFAULT 1');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_ag_token ON agendamentos(token)');
+
   const { n } = db.prepare('SELECT COUNT(*) AS n FROM servicos').get();
   if (n === 0) {
     const ins = db.prepare('INSERT INTO servicos (nome, categoria, duracao_min, preco) VALUES (?, ?, ?, ?)');
