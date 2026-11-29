@@ -38,7 +38,7 @@ test('fluxo completo de agendamento pelo WhatsApp', () => {
   const tel = '351911111111';
   const opts = { nomePerfil: 'Maria Silva', agora: AGORA };
   let r = bot.processar(tel, 'Olá', opts);
-  assert.match(r.respostas[0], /Agendar/);
+  assert.match(r.respostas[0], /Fazer uma marcação/);
 
   r = bot.processar(tel, '1', opts);
   assert.match(r.respostas[0], /Qual serviço/);
@@ -58,7 +58,7 @@ test('fluxo completo de agendamento pelo WhatsApp', () => {
   assert.match(r.respostas[0], /Confirma/);
 
   r = bot.processar(tel, '1', opts);
-  assert.match(r.respostas[0], /Agendamento feito/);
+  assert.match(r.respostas[0], /Marcação feita/);
   assert.match(r.avisos[0], /Nova marcação: Maria Silva/);
 
   const meus = ag.proximosDoCliente(tel, AGORA);
@@ -126,5 +126,5 @@ test('pedir atendente silencia o bot até escrever "menu"', () => {
   r = bot.processar(tel, 'tenho uma dúvida sobre alergias', { agora: AGORA + 60000 });
   assert.deepEqual(r.respostas, []);
   r = bot.processar(tel, 'menu', { agora: AGORA + 120000 });
-  assert.match(r.respostas[0], /Agendar/);
+  assert.match(r.respostas[0], /Fazer uma marcação/);
 });

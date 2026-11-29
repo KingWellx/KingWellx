@@ -81,7 +81,7 @@ function criarApp() {
       const a = ag.mudarEstado(antes.id, req.body.estado);
       if (req.body.avisarCliente && a.estado === 'cancelado' && antes.estado !== 'cancelado') {
         await wa.enviarTexto(a.telefone,
-          `Olá${a.cliente ? ' ' + a.cliente.split(' ')[0] : ''}! Infelizmente o seu agendamento de *${a.servico}* em ${ag.fmtDia(a.inicio)} às ${ag.fmtHora(a.inicio)} foi cancelado. Escreva *1* para remarcar 💖`)
+          `Olá${a.cliente ? ' ' + a.cliente.split(' ')[0] : ''}! Infelizmente a sua marcação de *${a.servico}* em ${ag.fmtDia(a.inicio)} às ${ag.fmtHora(a.inicio)} foi cancelado. Escreva *1* para remarcar 💖`)
           .catch((e) => console.error(e.message));
       }
       res.json(a);

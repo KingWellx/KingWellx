@@ -38,9 +38,9 @@ function textoMenu(nome) {
     `Olá${nome ? `, ${nome.split(' ')[0]}` : ''}! 👋 Seja bem-vindo(a) ao *${config.nomeNegocio}* ✨`,
     'Como posso ajudar? Responda com o número:',
     '',
-    '1️⃣ Agendar um serviço',
-    '2️⃣ Ver os meus agendamentos',
-    '3️⃣ Cancelar um agendamento',
+    '1️⃣ Fazer uma marcação',
+    '2️⃣ Ver as minhas marcações',
+    '3️⃣ Cancelar uma marcação',
     '4️⃣ Serviços e preços',
     '5️⃣ Falar com a atendente',
   ].join('\n');
@@ -95,20 +95,20 @@ function pedirConfirmacao(telefone, dados) {
   const s = ag.obterServico(dados.servicoId);
   salvar(telefone, 'confirmar', dados);
   const prev = { servico: s.nome, inicio: dados.inicio, duracao_min: s.duracao_min, preco: s.preco };
-  return [`Confirma o agendamento?\n\n${ag.resumo(prev)}\n\n1️⃣ Sim, confirmar\n2️⃣ Não, escolher outro horário`];
+  return [`Confirma a marcação?\n\n${ag.resumo(prev)}\n\n1️⃣ Sim, confirmar\n2️⃣ Não, escolher outro horário`];
 }
 
 function listarMeus(telefone, agora) {
   const lista = ag.proximosDoCliente(telefone, agora);
   salvar(telefone, 'menu', {});
-  if (!lista.length) return ['Não tem agendamentos futuros. Escreva *1* para agendar 😊'];
+  if (!lista.length) return ['Não tem marcações futuras. Escreva *1* para marcar 😊'];
   const blocos = lista.map((a) => `${ag.resumo(a)}\n${a.estado === 'confirmado' ? '✅ Confirmado' : '🕒 Marcado'}`);
-  return [`Os seus próximos agendamentos:\n\n${blocos.join('\n\n')}${RODAPE}`];
+  return [`As suas próximas marcações:\n\n${blocos.join('\n\n')}${RODAPE}`];
 }
 
 function iniciarCancelamento(telefone, agora) {
   const lista = ag.proximosDoCliente(telefone, agora);
-  if (!lista.length) { salvar(telefone, 'menu', {}); return ['Não tem agendamentos para cancelar.']; }
+  if (!lista.length) { salvar(telefone, 'menu', {}); return ['Não tem marcações para cancelar.']; }
   salvar(telefone, 'cancelar', { ids: lista.map((a) => a.id) });
   const linhas = lista.map((a, i) => `${i + 1}. ${a.servico} — ${ag.fmtDia(a.inicio)} às ${ag.fmtHora(a.inicio)}`);
   return [`Qual deseja cancelar?\n\n${linhas.join('\n')}${RODAPE}`];
@@ -118,7 +118,7 @@ function cancelar(telefone, id) {
   const a = ag.mudarEstado(id, 'cancelado');
   salvar(telefone, 'menu', {});
   return {
-    respostas: [`❌ Agendamento cancelado:\n${a.servico} — ${ag.fmtDia(a.inicio)} às ${ag.fmtHora(a.inicio)}\n\nQuando quiser remarcar, escreva *1* 💖`],
+    respostas: [`❌ Marcação cancelada:\n${a.servico} — ${ag.fmtDia(a.inicio)} às ${ag.fmtHora(a.inicio)}\n\nQuando quiser remarcar, escreva *1* 💖`],
     avisos: [`❌ Cancelamento: ${a.cliente || a.telefone} (${a.telefone})\n${a.servico} — ${ag.fmtDia(a.inicio)} às ${ag.fmtHora(a.inicio)}`],
   };
 }
@@ -130,7 +130,7 @@ function finalizar(telefone, dados, agora) {
     salvar(telefone, 'menu', {});
     return {
       respostas: [
-        `🎉 Agendamento feito!\n\n${ag.resumo(a)}${config.endereco ? `\n📍 ${config.endereco}` : ''}\n\nVai receber um lembrete antes do horário. Até breve! ✨`,
+        `🎉 Marcação feita!\n\n${ag.resumo(a)}${config.endereco ? `\n📍 ${config.endereco}` : ''}\n\nVai receber um lembrete antes do horário. Até breve! ✨`,
       ],
       avisos: [`🆕 Nova marcação: ${a.cliente || telefone} (${telefone})\n${a.servico} — ${ag.fmtDia(a.inicio)} às ${ag.fmtHora(a.inicio)}`],
     };
@@ -196,7 +196,7 @@ function processar(telefone, texto, { nomePerfil, agora = Date.now() } = {}) {
     }
     case 'cancelar': {
       const n = escolha(texto, conv.dados.ids.length);
-      if (!n) return R(['Responda com o número do agendamento.' + RODAPE]);
+      if (!n) return R(['Responda com o número da marcação.' + RODAPE]);
       return cancelar(telefone, conv.dados.ids[n - 1]);
     }
     case 'lembrete': {
@@ -222,7 +222,7 @@ function processar(telefone, texto, { nomePerfil, agora = Date.now() } = {}) {
   if (t === '3' || t.includes('cancel')) return R(iniciarCancelamento(telefone, agora));
   if (t === '4' || t.includes('preco') || t.includes('servico') || t.includes('valor')) {
     salvar(telefone, 'menu', {});
-    return R([`💖 *Serviços e preços*\n\n${textoServicos(false).texto}\n\nEscreva *1* para agendar.`]);
+    return R([`💖 *Serviços e preços*\n\n${textoServicos(false).texto}\n\nEscreva *1* para marcar.`]);
   }
   if (t === '5' || t.includes('atendente') || t.includes('humano')) {
     salvar(telefone, 'menu', {}, agora + config.pausaHumanoHoras * 60 * ag.MIN);
