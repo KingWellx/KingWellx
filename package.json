@@ -1,0 +1,16 @@
+{
+  "name": "agenda-beleza-whatsapp",
+  "version": "1.0.0",
+  "description": "Sistema de agendamentos de sobrancelhas e pestanas com chatbot WhatsApp e lembretes automáticos",
+  "main": "src/server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node --no-warnings --env-file-if-exists=.env src/server.js",
+    "dev": "node --no-warnings --watch --env-file-if-exists=.env src/server.js",
+    "test": "node --no-warnings --test test/*.test.js"
+  },
+  "engines": { "node": ">=22.13" },
+  "dependencies": {
+    "express": "^5.1.0"
+  }
+}

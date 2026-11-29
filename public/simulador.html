@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simulador WhatsApp</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header><h1>Simulador de WhatsApp</h1><span class="tag">teste o bot sem a Meta</span></header>
+<main style="max-width:520px">
+  <div class="card">
+    <div class="linha">
+      <label>Telefone da cliente <input id="tel" value="351900000001"></label>
+      <label>Nome no perfil <input id="nome" value="Ana Teste"></label>
+    </div>
+    <div class="msgs" id="msgs"></div>
+    <form id="f" class="linha" style="margin-top:8px">
+      <input id="txt" placeholder="Escreva como a cliente (ex: oi)" autocomplete="off" autofocus>
+      <button class="btn primario" style="flex:0 0 auto">Enviar</button>
+    </form>
+    <p style="margin:10px 0 0"><button class="btn peq" id="lemb">Forçar verificação de lembretes</button></p>
+  </div>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+// Formatação estilo WhatsApp: *negrito* e _itálico_
+const wa = (s) => esc(s).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/_([^_\n]+)_/g, '<i>$1</i>');
+let ultimo = 0;
+async function atualizar() {
+  const r = await fetch(`/api/conversas/${$('#tel').value}?depois=${ultimo}`);
+  for (const m of await r.json()) {
+    $('#msgs').insertAdjacentHTML('beforeend', `<div class="msg ${m.direcao === 'entrada' ? 'saida' : 'entrada'}">${wa(m.texto)}</div>`);
+    ultimo = m.id;
+  }
+  $('#msgs').scrollTop = 1e9;
+}
+$('#f').onsubmit = async (e) => {
+  e.preventDefault();
+  const texto = $('#txt').value.trim(); if (!texto) return;
+  $('#txt').value = '';
+  await fetch('/api/simulador', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ telefone: $('#tel').value, nome: $('#nome').value, texto }) });
+  atualizar();
+};
+$('#tel').onchange = () => { ultimo = 0; $('#msgs').innerHTML = ''; atualizar(); };
+$('#lemb').onclick = async () => { const r = await (await fetch('/api/lembretes/verificar', { method: 'POST' })).json(); alert(`${r.enviados} lembrete(s) enviado(s)`); atualizar(); };
+setInterval(atualizar, 3000); atualizar();
+</script>
+</body>
+</html>

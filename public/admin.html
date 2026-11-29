@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Painel de Agendamentos</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <h1 id="titulo">Painel</h1>
+  <span id="tagSim" class="tag oculto">Modo simulador</span>
+  <nav>
+    <button data-aba="agenda" class="ativo">Agenda</button>
+    <button data-aba="nova">Nova marcação</button>
+    <button data-aba="servicos">Serviços</button>
+    <button data-aba="bloqueios">Bloqueios</button>
+    <button data-aba="conversas">Conversas</button>
+    <a class="btn" href="simulador.html" target="_blank">Simulador ↗</a>
+  </nav>
+</header>
+<main>
+  <!-- AGENDA -->
+  <section id="agenda">
+    <div class="card">
+      <div class="linha">
+        <label>De <input type="date" id="de"></label>
+        <label>Até <input type="date" id="ate"></label>
+        <label>Mostrar <select id="filtro"><option value="ativos">Ativos</option><option value="todos">Todos</option></select></label>
+      </div>
+      <div id="listaAg"></div>
+    </div>
+  </section>
+
+  <!-- NOVA -->
+  <section id="nova" class="oculto">
+    <form class="card" id="formNova">
+      <h2>Nova marcação (telefone / balcão)</h2>
+      <div class="linha">
+        <label>Telefone (com indicativo) <input name="telefone" required placeholder="351912345678"></label>
+        <label>Nome <input name="nome"></label>
+      </div>
+      <div class="linha">
+        <label>Serviço <select name="servicoId" id="novaServ" required></select></label>
+        <label>Dia <input type="date" name="dia" id="novaDia" required></label>
+        <label>Horário <select name="inicio" id="novaHora" required></select></label>
+      </div>
+      <label>Notas <input name="notas"></label>
+      <button class="btn primario">Marcar</button> <span id="novaMsg"></span>
+    </form>
+  </section>
+
+  <!-- SERVIÇOS -->
+  <section id="servicos" class="oculto">
+    <div class="card">
+      <h2>Serviços</h2>
+      <table><thead><tr><th>Nome</th><th>Categoria</th><th>Duração (min)</th><th>Preço</th><th>Ativo</th><th></th></tr></thead>
+        <tbody id="tabServ"></tbody></table>
+      <h3>Adicionar</h3>
+      <form id="formServ" class="linha">
+        <label>Nome <input name="nome" required></label>
+        <label>Categoria <select name="categoria"><option>Sobrancelhas</option><option>Pestanas</option></select></label>
+        <label>Duração (min) <input name="duracao_min" type="number" min="5" step="5" required></label>
+        <label>Preço <input name="preco" type="number" min="0" step="0.5" required></label>
+        <button class="btn primario">Adicionar</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- BLOQUEIOS -->
+  <section id="bloqueios" class="oculto">
+    <div class="card">
+      <h2>Bloquear horários (férias, folgas, compromissos)</h2>
+      <form id="formBlq" class="linha">
+        <label>Início <input type="datetime-local" name="inicio" required></label>
+        <label>Fim <input type="datetime-local" name="fim" required></label>
+        <label>Motivo <input name="motivo"></label>
+        <button class="btn primario">Bloquear</button>
+      </form>
+      <div id="listaBlq"></div>
+    </div>
+  </section>
+
+  <!-- CONVERSAS -->
+  <section id="conversas" class="oculto">
+    <div class="card chat">
+      <div class="lista-conv" id="listaConv"></div>
+      <div>
+        <div class="msgs" id="msgs"><div class="vazio">Escolha uma conversa.</div></div>
+        <form id="formMsg" class="linha" style="margin-top:8px">
+          <input id="txtMsg" placeholder="Responder como atendente…" autocomplete="off">
+          <button class="btn primario" style="flex:0 0 auto">Enviar</button>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let INFO = { locale: 'pt-PT', moeda: 'EUR' };
+const preco = (v) => new Intl.NumberFormat(INFO.locale, { style: 'currency', currency: INFO.moeda }).format(v);
+const hora = (t) => new Date(t).toLocaleTimeString(INFO.locale, { hour: '2-digit', minute: '2-digit' });
+const diaTxt = (t) => new Date(t).toLocaleDateString(INFO.locale, { weekday: 'long', day: '2-digit', month: 'long' });
+const isoDia = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+async function api(url, opts = {}) {
+  const r = await fetch('/api' + url, { ...opts, headers: { 'Content-Type': 'application/json' }, body: opts.body && JSON.stringify(opts.body) });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro || r.statusText);
+  return r.status === 204 || r.status === 201 && !r.headers.get('content-type')?.includes('json') ? null : r.json();
+}
+
+// ---------- Abas ----------
+document.querySelectorAll('nav button').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('ativo', x === b));
+  document.querySelectorAll('main > section').forEach((s) => s.classList.toggle('oculto', s.id !== b.dataset.aba));
+  ({ agenda: carregarAgenda, nova: carregarHoras, servicos: carregarServicos, bloqueios: carregarBloqueios, conversas: carregarConversas })[b.dataset.aba]();
+});
+
+// ---------- Agenda ----------
+const ACOES = { confirmado: 'Confirmar', concluido: 'Concluído', faltou: 'Faltou', cancelado: 'Cancelar' };
+async function carregarAgenda() {
+  const lista = await api(`/agendamentos?de=${$('#de').value}&ate=${$('#ate').value}`);
+  const ativos = $('#filtro').value === 'ativos';
+  const itens = lista.filter((a) => !ativos || ['marcado', 'confirmado'].includes(a.estado));
+  if (!itens.length) return $('#listaAg').innerHTML = '<div class="vazio">Sem marcações neste período.</div>';
+  let ultimoDia = '', html = '';
+  for (const a of itens) {
+    const d = diaTxt(a.inicio);
+    if (d !== ultimoDia) { html += `<h3>${d}</h3>`; ultimoDia = d; }
+    const botoes = Object.entries(ACOES).filter(([e]) => e !== a.estado)
+      .map(([e, t]) => `<button class="btn peq" data-id="${a.id}" data-estado="${e}">${t}</button>`).join('');
+    html += `<div class="ag ${a.estado}">
+      <span class="hora">${hora(a.inicio)}</span>
+      <span class="estado e-${a.estado}">${a.estado}</span>
+      <div class="info"><b>${esc(a.cliente || 'Sem nome')}</b> · ${esc(a.servico)}<br>
+        <small>${hora(a.inicio)}–${hora(a.fim)} · ${preco(a.preco)} · <a href="https://wa.me/${esc(a.telefone)}" target="_blank">${esc(a.telefone)}</a>${a.notas ? ' · ' + esc(a.notas) : ''}</small></div>
+      <div class="acoes">${botoes}</div></div>`;
+  }
+  $('#listaAg').innerHTML = html;
+}
+$('#listaAg').onclick = async (e) => {
+  const b = e.target.closest('button[data-estado]');
+  if (!b) return;
+  let avisarCliente = false;
+  if (b.dataset.estado === 'cancelado') {
+    if (!confirm('Cancelar esta marcação?')) return;
+    avisarCliente = confirm('Avisar a cliente por WhatsApp?');
+  }
+  await api(`/agendamentos/${b.dataset.id}`, { method: 'PATCH', body: { estado: b.dataset.estado, avisarCliente } });
+  carregarAgenda();
+};
+['#de', '#ate', '#filtro'].forEach((s) => $(s).onchange = carregarAgenda);
+
+// ---------- Nova marcação ----------
+async function carregarHoras() {
+  if (!$('#novaServ').value || !$('#novaDia').value) return;
+  const hs = await api(`/horarios?servicoId=${$('#novaServ').value}&dia=${$('#novaDia').value}`);
+  $('#novaHora').innerHTML = hs.length ? hs.map((h) => `<option value="${h.inicio}">${h.hora}</option>`).join('') : '<option value="">Sem horários</option>';
+}
+$('#novaServ').onchange = carregarHoras; $('#novaDia').onchange = carregarHoras;
+$('#formNova').onsubmit = async (e) => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target));
+  try {
+    await api('/agendamentos', { method: 'POST', body: { ...f, inicio: Number(f.inicio) } });
+    $('#novaMsg').textContent = '✅ Marcado!'; e.target.reset(); carregarHoras();
+  } catch (err) { $('#novaMsg').textContent = '⚠️ ' + err.message; }
+};
+
+// ---------- Serviços ----------
+async function carregarServicos() {
+  const ss = await api('/servicos');
+  $('#novaServ').innerHTML = ss.filter((s) => s.ativo).map((s) => `<option value="${s.id}">${esc(s.nome)} (${s.duracao_min} min)</option>`).join('');
+  $('#tabServ').innerHTML = ss.map((s) => `<tr data-id="${s.id}">
+    <td><input name="nome" value="${esc(s.nome)}"></td>
+    <td><select name="categoria">${['Sobrancelhas', 'Pestanas'].map((c) => `<option ${c === s.categoria ? 'selected' : ''}>${c}</option>`).join('')}</select></td>
+    <td><input name="duracao_min" type="number" value="${s.duracao_min}" style="width:80px"></td>
+    <td><input name="preco" type="number" step="0.5" value="${s.preco}" style="width:90px"></td>
+    <td><input name="ativo" type="checkbox" ${s.ativo ? 'checked' : ''} style="width:auto"></td>
+    <td><button class="btn peq">Guardar</button></td></tr>`).join('');
+}
+$('#tabServ').onclick = async (e) => {
+  if (!e.target.matches('button')) return;
+  const tr = e.target.closest('tr'), v = (n) => tr.querySelector(`[name=${n}]`);
+  await api(`/servicos/${tr.dataset.id}`, { method: 'PUT', body: {
+    nome: v('nome').value, categoria: v('categoria').value, duracao_min: v('duracao_min').value, preco: v('preco').value, ativo: v('ativo').checked } });
+  e.target.textContent = '✓'; setTimeout(carregarServicos, 800);
+};
+$('#formServ').onsubmit = async (e) => {
+  e.preventDefault();
+  await api('/servicos', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) });
+  e.target.reset(); carregarServicos();
+};
+
+// ---------- Bloqueios ----------
+async function carregarBloqueios() {
+  const bs = await api('/bloqueios');
+  $('#listaBlq').innerHTML = bs.length ? bs.map((b) => `<div class="ag"><div class="info"><b>${diaTxt(b.inicio)} ${hora(b.inicio)}</b> → ${diaTxt(b.fim)} ${hora(b.fim)}<br><small>${esc(b.motivo || '')}</small></div>
+    <button class="btn peq" data-del="${b.id}">Remover</button></div>`).join('') : '<div class="vazio">Sem bloqueios futuros.</div>';
+}
+$('#listaBlq').onclick = async (e) => { if (e.target.dataset.del) { await api(`/bloqueios/${e.target.dataset.del}`, { method: 'DELETE' }); carregarBloqueios(); } };
+$('#formBlq').onsubmit = async (e) => {
+  e.preventDefault();
+  try { await api('/bloqueios', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); e.target.reset(); carregarBloqueios(); }
+  catch (err) { alert(err.message); }
+};
+
+// ---------- Conversas ----------
+let telAtual = null, ultimoId = 0;
+async function carregarConversas() {
+  const cs = await api('/conversas');
+  $('#listaConv').innerHTML = cs.length ? cs.map((c) => `<button data-tel="${esc(c.telefone)}" class="${c.telefone === telAtual ? 'ativo' : ''}">
+    ${esc(c.nome || c.telefone)}${c.humano_ate > Date.now() ? ' 🙋' : ''}<small>${esc(c.telefone)} · ${new Date(c.ultima).toLocaleString(INFO.locale)}</small></button>`).join('')
+    : '<div class="vazio">Ainda sem conversas.</div>';
+}
+$('#listaConv').onclick = (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  telAtual = b.dataset.tel; ultimoId = 0; $('#msgs').innerHTML = ''; carregarConversas(); carregarMsgs();
+};
+async function carregarMsgs() {
+  if (!telAtual) return;
+  const ms = await api(`/conversas/${telAtual}?depois=${ultimoId}`);
+  for (const m of ms) {
+    $('#msgs').insertAdjacentHTML('beforeend', `<div class="msg ${m.direcao}">${esc(m.texto)}<time>${new Date(m.criado_em).toLocaleString(INFO.locale)}</time></div>`);
+    ultimoId = m.id;
+  }
+  if (ms.length) $('#msgs').scrollTop = 1e9;
+}
+$('#formMsg').onsubmit = async (e) => {
+  e.preventDefault();
+  if (!telAtual || !$('#txtMsg').value.trim()) return;
+  await api(`/conversas/${telAtual}`, { method: 'POST', body: { texto: $('#txtMsg').value } });
+  $('#txtMsg').value = ''; carregarMsgs();
+};
+setInterval(() => { if (!$('#conversas').classList.contains('oculto')) { carregarMsgs(); carregarConversas(); } }, 4000);
+
+// ---------- Início ----------
+(async () => {
+  INFO = await api('/info');
+  $('#titulo').textContent = INFO.nomeNegocio;
+  document.title = INFO.nomeNegocio + ' · Painel';
+  $('#tagSim').classList.toggle('oculto', !INFO.simulador);
+  const hoje = new Date();
+  $('#de').value = isoDia(hoje);
+  $('#ate').value = isoDia(new Date(hoje.getTime() + 7 * 86400000));
+  $('#novaDia').value = isoDia(hoje);
+  await carregarServicos();
+  carregarAgenda();
+})();
+</script>
+</body>
+</html>
