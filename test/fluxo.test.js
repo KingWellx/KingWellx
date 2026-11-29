@@ -91,7 +91,8 @@ test('lembrete 24h pede confirmação e a cliente confirma', async () => {
   await lembretes.verificar(inicio - 23 * H);
   assert.equal(enviadas(), 1); // não repete
 
-  const r = bot.processar(tel, '1', { agora: inicio - 22 * H });
+  // resposta pelo botão do template
+  const r = bot.processar(tel, 'Confirmo presença', { agora: inicio - 22 * H });
   assert.match(r.respostas[0], /Presença confirmada/);
   assert.equal(ag.obterAgendamento(a.id).estado, 'confirmado');
 

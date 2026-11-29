@@ -202,13 +202,14 @@ function processar(telefone, texto, { nomePerfil, agora = Date.now() } = {}) {
     case 'lembrete': {
       const a = ag.obterAgendamento(conv.dados.agendamentoId);
       if (a && ['marcado', 'confirmado'].includes(a.estado)) {
-        if (['1', 'sim', 's', 'confirmar', 'confirmo'].includes(t)) {
+        // Aceita "1", "sim" ou o texto dos botões do template ("Confirmo presença", "Preciso cancelar")
+        if (['1', 'sim', 's'].includes(t) || t.startsWith('1 ') || t.startsWith('confirm')) {
           ag.mudarEstado(a.id, 'confirmado');
           salvar(telefone, 'menu', {});
           return R([`✅ Obrigada! Presença confirmada para ${ag.fmtDia(a.inicio)} às ${ag.fmtHora(a.inicio)}. Até lá! 💖`],
             [`✅ ${a.cliente || telefone} confirmou ${a.servico} — ${ag.fmtDia(a.inicio)} às ${ag.fmtHora(a.inicio)}`]);
         }
-        if (['2', 'nao', 'cancelar'].includes(t)) return cancelar(telefone, a.id);
+        if (['2', 'nao'].includes(t) || t.startsWith('2 ') || t.includes('cancel')) return cancelar(telefone, a.id);
       }
       break; // qualquer outra coisa: trata como menu
     }

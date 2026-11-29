@@ -5,7 +5,7 @@ Sistema de agendamentos com **chatbot no WhatsApp**, **lembretes automáticos** 
 ## O que faz
 
 **Para a cliente (pelo WhatsApp)**
-- Menu automático: agendar, ver marcações, cancelar, preços, falar com a atendente
+- Menu automático: marcar, ver marcações, cancelar, preços, falar com a atendente
 - Escolhe serviço → dia → horário (só aparecem horários realmente livres)
 - Recebe lembrete **24h antes** (com botão 1 = confirmo / 2 = cancelar) e **2h antes**
 - Ao pedir "atendente", o bot fica em silêncio para a dona responder pessoalmente
@@ -38,26 +38,11 @@ http://localhost:3000/simulador.html e converse com o bot como se fosse uma clie
 
 Testes automáticos: `npm test`
 
-## Ligar ao WhatsApp real (WhatsApp Cloud API da Meta)
+## Ligar ao WhatsApp real
 
-1. Crie uma app em https://developers.facebook.com → tipo **Business** → adicione o produto **WhatsApp**.
-2. Em *WhatsApp → API Setup* copie o **Phone number ID** e gere um **token permanente**
-   (System User no Business Manager) → `WHATSAPP_PHONE_NUMBER_ID` e `WHATSAPP_TOKEN`.
-3. Em *App settings → Basic* copie o **App secret** → `WHATSAPP_APP_SECRET`.
-4. Publique o servidor num endereço HTTPS (Render, Railway, VPS…). Em *WhatsApp → Configuration*:
-   - Callback URL: `https://o-seu-dominio/webhook`
-   - Verify token: o mesmo de `WHATSAPP_VERIFY_TOKEN`
-   - Subscreva o campo **messages**.
-5. Adicione o seu número de negócio verdadeiro e verifique-o.
-
-### ⚠️ Lembretes e a regra das 24h
-O WhatsApp só permite mensagens livres até 24h após a última mensagem da cliente.
-Lembretes enviados depois disso precisam de um **template aprovado** pela Meta. Crie um template
-(categoria *Utility*), por exemplo:
-
-> Olá {{1}}! Lembrete da sua marcação de {{2}} em {{3}} às {{4}}. Responda 1 para confirmar ou 2 para cancelar.
-
-e defina `WHATSAPP_TEMPLATE_LEMBRETE` com o nome do template.
+Siga o **[guia passo a passo](GUIA-WHATSAPP.md)**: criar a app na Meta, pôr o servidor online,
+ligar o webhook, obter o token permanente, adicionar o número do negócio e aprovar o modelo
+de lembrete.
 
 ## Estrutura
 

@@ -22,6 +22,8 @@ function criarApp() {
   const app = express();
   app.use(express.json({ verify: (req, _res, buf) => { req.rawBody = buf; } }));
 
+  app.get('/saude', (_req, res) => res.json({ ok: true, whatsapp: !wa.modoSimulador() }));
+
   // ---------- Webhook do WhatsApp ----------
   app.get('/webhook', (req, res) => {
     if (req.query['hub.mode'] === 'subscribe' && req.query['hub.verify_token'] === config.whatsapp.verifyToken) {
